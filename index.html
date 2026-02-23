@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AIS Type!</title>
+    <style>
+        :root {
+            --accent-gradient: linear-gradient(90deg, #ff8c00 0%, #2ecc71 100%);
+            --header-text: #ffffff;
+            --left-bg: #ffffff;
+            --left-text: #1a1a1e;
+            --left-gutter: #f8fafc;
+            --left-dim: #94a3b8;
+            --right-bg: #0d0d0f;
+            --right-text: #ffffff;
+            --graph-line: #00e5ff;
+            --avg-line: #ff4757;
+            --refresh-blue: #007aff;
+            --stats-dim: #334155; 
+            --timer-alert: #ff4444;
+            --error-red: #ff4757;
+            --victory-gold: #f1c40f;
+        }
+
+        #date-header {
+            color : #ffffff;
+        }
+
+        body { font-family: 'JetBrains Mono', 'Courier New', monospace; margin: 0; display: flex; height: 100vh; overflow: hidden; background-color: var(--right-bg); }
+        .container { display: flex; width: 100%; height: 100%; position: relative; }
+
+        .header-wrapper { position: relative; z-index: 10; display: flex; justify-content: space-between; align-items: center; background: var(--accent-gradient); box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        #top-accent-bar { color: var(--header-text); padding: 15px 25px; font-size: 1.5rem; font-weight: 700; }
+        .button-container { display: flex; gap: 10px; padding-right: 20px; }
+        button { padding: 8px 15px; border-radius: 4px; cursor: pointer; font-size: 0.8rem; font-weight: bold; text-transform: uppercase; transition: all 0.2s; border: 1px solid rgba(255, 255, 255, 0.4); color: white; }
+        #export-btn { background: rgba(255, 0, 0, 0.9); }
+        #sync-btn { background: var(--refresh-blue); }
+
+        .left-wrapper { flex: 2; display: flex; flex-direction: column; background: var(--left-bg); border-right: 1px solid #e2e8f0; min-width: 0; }
+        #editor-container { flex-grow: 1; overflow-y: auto; padding: 20px 0; outline: none; }
+        .line { display: flex; align-items: flex-start; min-height: 1.5em; margin-bottom: 8px; }
+        .line-num { width: 60px; font-size: 0.9rem; color: var(--left-dim); background: var(--left-gutter); text-align: right; padding-right: 15px; padding-top: 1.8rem; flex-shrink: 0; border-right: 1px solid #edf2f7; }
+        .line-content { font-size: 3.5rem; font-weight: 800; color: var(--left-text); padding-left: 20px; white-space: nowrap; line-height: 1.1; }
+        .char-err { color: var(--error-red); text-decoration: underline; }
+        .active-line .line-content::after { content: "▋"; animation: blink 1s steps(1) infinite; color: #2ecc71; margin-left: 5px; }
+        @keyframes blink { 50% { opacity: 0; } }
+
+        .right-col { flex: 1; background: var(--right-bg); padding: 30px; display: flex; flex-direction: column; position: relative; }
+        #focus-area { flex-grow: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; margin-bottom: 180px; text-align: center; }
+        #source-display { color: #ffffff; font-size: 2.8rem; font-weight: 800; line-height: 1.2; min-height: 120px; display: flex; align-items: center; justify-content: center; width: 100%; }
+        .current-char { background: rgba(46, 204, 113, 0.3); border-bottom: 4px solid #2ecc71; color: #2ecc71; }
+        .space-prompt { display: inline-block; border: 3px solid #2ecc71; border-radius: 12px; width: 300px; padding: 10px 0; font-size: 1.4rem; font-weight: 900; color: #2ecc71; letter-spacing: 5px; animation: pulse-glow 1s infinite alternate; }
+        @keyframes pulse-glow { from { opacity: 0.6; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
+
+        /* GRAPH */
+        #graph-outer { position: absolute; bottom: 20px; right: 20px; width: calc(100% - 60px); height: 150px; background: rgba(255, 255, 255, 0.02); border: 1px solid #1e293b; border-radius: 8px; display: flex; padding: 10px; }
+        #y-axis { display: flex; flex-direction: column; justify-content: space-between; padding-right: 8px; color: #ffffff; font-size: 0.75rem; font-weight: bold; text-align: right; border-right: 1px solid rgba(255,255,255,0.1); min-width: 45px; }
+        #graph-inner { flex-grow: 1; position: relative; }
+        #graph-svg { width: 100%; height: 100%; overflow: visible; }
+        #graph-path { fill: none; stroke: var(--graph-line); stroke-width: 2.5; }
+        #avg-path { fill: none; stroke: var(--avg-line); stroke-width: 1.5; stroke-dasharray: 4; }
+        
+        /* GRAPH HOVER TOOLTIP */
+        .dot { cursor: pointer; transition: r 0.2s; }
+        .dot:hover { r: 8; fill: #ffffff; }
+        #tooltip { position: fixed; background: rgba(0,0,0,0.9); color: white; padding: 5px 10px; border-radius: 4px; font-size: 0.7rem; pointer-events: none; visibility: hidden; z-index: 100; border: 1px solid #444; }
+
+        .victory-wpm { font-size: 5rem; color: #ffffff; line-height: 1; margin: 0; text-shadow: 0 0 20px rgba(46, 204, 113, 0.5); }
+        .confetti { position: absolute; width: 10px; height: 10px; top: -10px; opacity: 0; z-index: 100; animation: fall 3s linear forwards; }
+        @keyframes fall { 0% { top: -10%; opacity: 1; transform: rotate(0deg); } 100% { top: 100%; opacity: 0; transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <div id="tooltip"></div>
+    <div class="container">
+        <div class="left-wrapper">
+            <div class="header-wrapper">
+                <div id="top-accent-bar">READY</div>
+                <div class="button-container">
+                    <button id="sync-btn">C</button>
+                    <button id="export-btn">↓</button>
+                </div>
+            </div>
+            <div id="editor-container" tabindex="0"></div>
+        </div>
+        <div class="right-col">
+            <div id="date-header">Loading...</div>
+            <div id="focus-area">
+                <div id="source-display">TYPE YOUR NAME & CLASS</div>
+                <div style="display:flex; gap:20px; color:#555; font-size:0.8rem">
+                    <span>ACC: <span id="live-acc" style="color:#fff">100</span>%</span>
+                    <span>TIME: <span id="live-timer" style="color:#fff">60.0</span>s</span>
+                </div>
+            </div>
+            <div id="graph-outer">
+                <div id="y-axis"><span id="y-max">0s</span><span id="y-avg" style="color:var(--avg-line)"></span><span>0s</span></div>
+                <div id="graph-inner">
+                    <svg id="graph-svg" viewBox="0 0 400 150" preserveAspectRatio="none">
+                        <path id="avg-path" d=""></path>
+                        <path id="graph-path" d=""></path>
+                        <g id="points-group"></g>
+                    </svg>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const editor = document.getElementById('editor-container');
+        const sourceDisplay = document.getElementById('source-display');
+        const liveTimer = document.getElementById('live-timer');
+        const liveAccText = document.getElementById('live-acc');
+        const topBar = document.getElementById('top-accent-bar');
+        const graphPath = document.getElementById('graph-path');
+        const avgPath = document.getElementById('avg-path');
+        const pointsGroup = document.getElementById('points-group');
+        const tooltip = document.getElementById('tooltip');
+        
+        let linesData = [[]]; let sourceLines = []; let sessionActive = true;
+        let globalStartTime = null; let lineStartTime = null; let logs = [];
+        let globalTimerInterval = null; let totalKeystrokes = 0; let correctKeystrokes = 0;
+        let finalCalculatedWPM = "0.0";
+        const TIME_LIMIT = 60;
+
+        function updateGraph() {
+            if (logs.length === 0) return;
+            const width = 400, height = 150, padding = 15;
+            const durations = logs.map(l => l.duration);
+            const sum = durations.reduce((a, b) => a + b, 0);
+            const avg = sum / durations.length;
+            const maxVal = Math.max(...durations, 3);
+            
+            document.getElementById('y-max').innerText = Math.ceil(maxVal) + "s";
+            document.getElementById('y-avg').innerText = "Avg:" + avg.toFixed(1) + "s";
+
+            const xOffset = durations.length > 1 ? width / (durations.length - 1) : 0;
+            const getY = (val) => height - ((val / maxVal) * (height - padding * 2)) - padding;
+
+            // Plot Main Path
+            let d = ""; pointsGroup.innerHTML = "";
+            durations.forEach((val, i) => {
+                const x = i * xOffset, y = getY(val);
+                if (i === 0) d = `M ${x} ${y}`; else d += ` L ${x} ${y}`;
+                
+                const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                c.setAttribute("cx", x); c.setAttribute("cy", y); c.setAttribute("r", "5");
+                c.setAttribute("fill", "#00e5ff");
+                c.setAttribute("class", "dot");
+                c.addEventListener('mouseover', (e) => {
+                    tooltip.style.visibility = 'visible';
+                    tooltip.innerText = `Line ${i+1}: "${logs[i].text}" (${val.toFixed(2)}s)`;
+                });
+                c.addEventListener('mousemove', (e) => {
+                    tooltip.style.left = (e.clientX + 10) + 'px';
+                    tooltip.style.top = (e.clientY - 30) + 'px';
+                });
+                c.addEventListener('mouseout', () => tooltip.style.visibility = 'hidden');
+                pointsGroup.appendChild(c);
+            });
+            graphPath.setAttribute('d', d);
+
+            // Plot Average Line
+            const avgY = getY(avg);
+            avgPath.setAttribute('d', `M 0 ${avgY} L ${width} ${avgY}`);
+        }
+
+        function showSummary() {
+            sessionActive = false; clearInterval(globalTimerInterval);
+            const accuracy = totalKeystrokes > 0 ? (correctKeystrokes / totalKeystrokes) : 1;
+            const totalCharsTyped = logs.reduce((sum, l) => sum + l.text.length, 0) + linesData[linesData.length-1].length;
+            finalCalculatedWPM = ((totalCharsTyped / 5) / (TIME_LIMIT / 60) * accuracy).toFixed(1);
+            
+            sourceDisplay.innerHTML = `<div class="victory-card"><div class="victory-wpm">${finalCalculatedWPM} WPM</div></div>`;
+            for(let i=0; i<40; i++){
+                const c = document.createElement('div'); c.className = 'confetti'; c.style.left = Math.random()*100+'%'; c.style.background = ['#f2d74e','#2ecc71','#e67e22'][i%3]; document.body.appendChild(c);
+            }
+            render();
+        }
+
+        function updateReferenceDisplay() {
+            const currentLineIdx = linesData.length - 1;
+            if (currentLineIdx === 0) { sourceDisplay.innerText = "TYPE YOUR NAME & CLASS"; return; }
+            const refLineIdx = (currentLineIdx - 1) % sourceLines.length;
+            const fullText = sourceLines[refLineIdx];
+            const typedCount = linesData[currentLineIdx].length;
+            if (typedCount >= fullText.length) { sourceDisplay.innerHTML = `<div class="space-prompt">SPACEBAR</div>`; return; }
+            let html = "";
+            for (let i = 0; i < fullText.length; i++) {
+                if (i === typedCount) html += `<span class="current-char">${fullText[i]}</span>`;
+                else html += fullText[i];
+            }
+            sourceDisplay.innerHTML = html;
+        }
+
+        async function fetchSource() {
+            clearInterval(globalTimerInterval); globalTimerInterval = null; linesData = [[]]; logs = []; globalStartTime = null; lineStartTime = null; totalKeystrokes = 0; correctKeystrokes = 0; sessionActive = true; liveTimer.innerText = "60.0"; liveAccText.innerText = "100"; graphPath.setAttribute('d', ''); avgPath.setAttribute('d', ''); pointsGroup.innerHTML = '';
+            const response = await fetch('source.txt?t=' + Date.now());
+            const text = await response.text();
+            sourceLines = text.split('\n').map(s => s.trim()).filter(l => l !== "");
+            updateReferenceDisplay(); render(); editor.focus();
+        }
+
+        function render() {
+            editor.innerHTML = "";
+            linesData.forEach((lineArray, index) => {
+                const lineDiv = document.createElement('div');
+                lineDiv.className = 'line' + ((index === linesData.length - 1) && sessionActive ? ' active-line' : '');
+                let lineHtml = "";
+                lineArray.forEach(charObj => lineHtml += `<span class="${charObj.isCorrect ? "" : "char-err"}">${charObj.char}</span>`);
+                lineDiv.innerHTML = `<div class="line-num">${index + 1}</div><div class="line-content">${lineHtml}</div>`;
+                editor.appendChild(lineDiv);
+            });
+            editor.scrollTop = editor.scrollHeight;
+        }
+
+        editor.addEventListener('keydown', (e) => {
+            if (!sessionActive) return;
+            const currentLineIdx = linesData.length - 1;
+            const currentLineTyped = linesData[currentLineIdx];
+
+            if (e.key === 'Enter' || (e.code === 'Space' && currentLineIdx > 0)) {
+                e.preventDefault();
+                if (currentLineTyped.length > 0) {
+                    if (currentLineIdx === 0) { globalStartTime = performance.now(); globalTimerInterval = setInterval(() => {
+                        const rem = Math.max(0, TIME_LIMIT - (performance.now() - globalStartTime)/1000);
+                        liveTimer.innerText = rem.toFixed(1); if(rem<=0) showSummary();
+                    }, 100); }
+                    logs.push({ text: currentLineTyped.map(o => o.char).join(""), duration: lineStartTime ? (performance.now() - lineStartTime)/1000 : 0 });
+                    linesData.push([]); lineStartTime = null; updateGraph(); updateReferenceDisplay(); render();
+                }
+                return;
+            }
+            if (e.key === 'Backspace') {
+                if (currentLineTyped.length > 0) {
+                    currentLineTyped.pop();
+                    if (currentLineIdx === 0) topBar.innerText = currentLineTyped.map(o => o.char).join("") || "READY";
+                } else if (linesData.length > 1) { linesData.pop(); logs.pop(); updateGraph(); }
+                updateReferenceDisplay(); render(); return;
+            }
+            if (e.key.length === 1) {
+                if (!lineStartTime) lineStartTime = performance.now();
+                let isCorrect = true;
+                if (currentLineIdx > 0) {
+                    isCorrect = (e.key === sourceLines[(currentLineIdx - 1) % sourceLines.length][currentLineTyped.length]);
+                    totalKeystrokes++; if (isCorrect) correctKeystrokes++;
+                    liveAccText.innerText = Math.round((correctKeystrokes / totalKeystrokes) * 100);
+                }
+                currentLineTyped.push({ char: e.key, isCorrect });
+                if (currentLineIdx === 0) topBar.innerText = currentLineTyped.map(o => o.char).join("");
+                updateReferenceDisplay(); render();
+            }
+        });
+
+        document.getElementById('export-btn').addEventListener('click', () => {
+            if (logs.length === 0) return alert("No data!");
+            let csv = "Line,Text,Duration_Sec\n";
+            logs.forEach((l, i) => csv += `${i+1},"${l.text.replace(/"/g, '""')}",${l.duration.toFixed(2)}\n`);
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const a = document.createElement('a');
+            const name = topBar.innerText.replace(/\W/g, '_');
+            const wpmClean = finalCalculatedWPM.replace('.', '_');
+            a.href = URL.createObjectURL(blob);
+            a.download = `${name}_${wpmClean}WPM.csv`;
+            a.click();
+        });
+
+        document.getElementById('sync-btn').addEventListener('click', fetchSource);
+        document.getElementById('date-header').innerText = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+        fetchSource();
+    </script>
+</body>
+</html>
